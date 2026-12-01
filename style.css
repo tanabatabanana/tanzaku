@@ -1807,3 +1807,19 @@ html.arriving::before { content: ""; position: fixed; inset: 0; z-index: 99999; 
 @media (min-width: 801px) and (max-width: 1180px) {
     .site-header { max-width: calc(100% - 28px - 250px); }
 }
+
+/* アバウト：探索者名・顔をクリックすると、そのキャラクターのページへ（リンク） */
+a.sc-chip { display: inline-block; text-decoration: none; cursor: pointer; }
+a.sc-chip.is-soon, .face-link.is-soon { opacity: 0.55; cursor: default; }
+.face-link { display: block; color: inherit; text-decoration: none; }
+.face-link:hover .face, .face-link:focus-visible .face { outline: 3px solid var(--blue); outline-offset: -3px; }
+.face-link.is-soon:hover .face { outline: none; }
+
+/* ホーム：入室画面が出る前に、一瞬、ホームが見えてしまわないよう、準備ができるまで、ホームの中身を隠す。
+   entry-effect.js が、入室画面を出した（または、出さないと決めた）ところで、html に entry-ready を付ける。
+   念のため、3秒たっても付かなければ、自動で見せる（スクリプトが動かなかった時に、ずっと真っ白にならないように） */
+html:not(.entry-ready) body:has(> .hero) > *:not(#entry-overlay) {
+    visibility: hidden;
+    animation: entry-reveal 0.01s 3s forwards;
+}
+@keyframes entry-reveal { to { visibility: visible; } }

@@ -139,6 +139,43 @@
 
   const pcLabel = (pc) => pc.name + (pc.ho ? "（" + pc.ho + "）" : "");
 
+  // キャラクターのページ（investigators/characterNN.html。NN は、ホームの探索者一覧の番号）へのリンク
+  const pageUrl = (pc) => "investigators/character" + String(pc.no).padStart(2, "0") + ".html";
+  const pageExists = new Map();                                    // 番号 → ページがあるか（確認がすむまでは、入っていない）
+
+  // リンクを、ページがあるかどうかの結果に合わせる。ページが無ければ、押せない「準備中」にする
+  function applyPageState(link, pc) {
+    if (pageExists.get(pc.no) === false) {
+      link.removeAttribute("href");
+      link.classList.add("is-soon");
+      link.title = "このキャラクターのページは、まだありません";
+    } else {
+      link.href = pageUrl(pc);
+      link.classList.remove("is-soon");
+      link.removeAttribute("title");
+    }
+  }
+
+  // ページがあるかを、まとめて確認する（8つずつ）。終わったら、いま出ているリンクに反映する
+  async function checkPages(pcs) {
+    const numbers = [...new Set(pcs.map((pc) => pc.no))];
+    for (let i = 0; i < numbers.length; i += 8) {
+      await Promise.all(numbers.slice(i, i + 8).map(async (no) => {
+        const pc = pcs.find((p) => p.no === no);
+        try {
+          const res = await fetch(pageUrl(pc), { method: "HEAD" });
+          pageExists.set(no, res.ok);
+        } catch (e) {
+          pageExists.set(no, true);                                // 確認できなかった時は、押せるままにしておく
+        }
+      }));
+    }
+    document.querySelectorAll("[data-page-no]").forEach((link) => {
+      const pc = pcs.find((p) => String(p.no) === link.dataset.pageNo);
+      if (pc) applyPageState(link, pc);
+    });
+  }
+
   // 顔の画像（ロストした探索者は、赤いバツ印を重ねる）
   function faceFigure(pc, className) {
     const figure = el("figure", className + (pc.lost ? " is-lost" : ""));
@@ -269,7 +306,7 @@
   // シナリオの枠（行）、または探索者名にカーソルを合わせると、吹き出しで探索者の顔が出る。外れると消える。
   // target：カーソルを合わせる場所／anchor：吹き出しを出す位置の基準（名前の上）
   // カーソルを合わせられないタッチの端末では、タップで出し入れする。キーボードでは、フォーカスで出る
-  function bindPop(target, anchor, pcs) {
+  function bindPop(target, anchor, pcs, isLink) {
     target.addEventListener("pointerdown", (e) => { target._touch = e.pointerType === "touch"; });
     target.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") showPop(anchor, pcs); });
     target.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && popAnchor === anchor) closePop(); });
@@ -277,7 +314,12 @@
     target.addEventListener("blur", () => { if (popAnchor === anchor) closePop(); });
     target.addEventListener("click", (e) => {
       const inChip = e.target.closest && e.target.closest(".sc-chip");
-      if (target._touch && (!inChip || inChip === target)) togglePop(anchor, pcs);       // 枠のタップでは、探索者名のボタンの分は数えない
+      if (!target._touch || (inChip && inChip !== target)) return;                       // 枠のタップでは、探索者名の分は数えない
+      if (isLink) {                                                                      // 名前（リンク）：1回目のタップで、顔の吹き出し。もう一度タップすると、そのページへ
+        if (popAnchor !== anchor) { e.preventDefault(); showPop(anchor, pcs); }
+        return;
+      }
+      togglePop(anchor, pcs);
     });
   }
 
@@ -308,9 +350,10 @@
     const box = el("div", "sc-pcs");
     const chips = el("div", "sc-chips");
     s.pcs.forEach((pc) => {
-      const chip = el("button", "sc-chip" + (pc.lost ? " is-lost" : ""), pcLabel(pc));
-      chip.type = "button";
-      bindPop(chip, chip, [pc]);                                      // 探索者名にカーソル：その探索者の顔の吹き出し
+      const chip = el("a", "sc-chip" + (pc.lost ? " is-lost" : ""), pcLabel(pc));     // 探索者名：クリックで、そのキャラクターのページへ
+      chip.dataset.pageNo = String(pc.no);
+      applyPageState(chip, pc);
+      bindPop(chip, chip, [pc], true);                                // 探索者名にカーソル：その探索者の顔の吹き出し
       chip.addEventListener("pointerleave", (e) => {                  // 名前から外れても、まだ枠の中なら、枠の吹き出し（全員）に戻す
         if (e.pointerType !== "touch" && row.matches(":hover")) showPop(title, s.pcs);
       });
@@ -366,10 +409,14 @@
     const grid = $("face-grid");
     if (!grid) return;
     pcs.forEach((pc) => {
+      const link = el("a", "face-link");                                               // 顔と名前：クリックで、そのキャラクターのページへ
+      link.dataset.pageNo = String(pc.no);
+      applyPageState(link, pc);
       const figure = faceFigure(pc, "face");
-      figure.querySelector("img").addEventListener("error", () => figure.remove());   // 画像が無い人は、空の枠を出さない
+      figure.querySelector("img").addEventListener("error", () => link.remove());     // 画像が無い人は、空の枠を出さない
       figure.append(el("figcaption", "", pc.name));
-      grid.append(figure);
+      link.append(figure);
+      grid.append(link);
     });
   }
 
@@ -382,5 +429,6 @@
     renderScenarios();
     renderCounts(pcs, lostInfo);
     renderFaces(pcs);
+    checkPages(pcs);                                  // キャラクターのページが、まだ無い人は、リンクを「準備中」にする
   });
 })();

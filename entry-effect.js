@@ -28,12 +28,17 @@ console.log("entry-effect.js 読み込み成功");
   let overlay = null;
   let intro = null;
 
-  // 入室演出は、このサイトに最初に入った1回だけ（同じタブでホームに戻ってきても出さない）
-  const markEntered = () => {
-    try { sessionStorage.setItem("entered", "1"); } catch (error) { /* 何もしない */ }
-  };
-  const alreadyEntered = () => {
-    try { return sessionStorage.getItem("entered") === "1"; } catch (error) { return false; }
+  // 入室演出を出すのは、サイトの「外」から来た時（最初に入る時・開き直した時）だけ。
+  // サイトの中のリンクで戻ってきた時（GALLERY や探索者のページからホームへ）は出さない。
+  const cameFromInside = () => {
+    try {
+      if (document.documentElement.classList.contains("ripple-in")) return true;   // 青い円で移動してきた
+      const nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "back_forward") return true;                          // ブラウザの「戻る」「進む」
+      return !!document.referrer && new URL(document.referrer).origin === location.origin;   // サイト内のリンクから
+    } catch (error) {
+      return false;                                                                  // 判断できない時は、出す
+    }
   };
 
   // ページの読み込み完了（画像・フォント）を待つ。
@@ -154,7 +159,6 @@ console.log("entry-effect.js 読み込み成功");
     if (started || !overlay) return;
 
     started = true;
-    markEntered();
     document.removeEventListener("keydown", onKey);
 
     if (intro) intro.remove();
@@ -271,35 +275,40 @@ console.log("entry-effect.js 読み込み成功");
   }
 
   function start() {
-    if (document.getElementById("entry-overlay")) return;
+    try {
+      if (document.getElementById("entry-overlay")) return;
 
-    // 別のページから青い円で戻ってきた時や、もう入室済みの時は、入室演出を出さない
-    if (document.documentElement.classList.contains("ripple-in")) markEntered();
-    if (alreadyEntered()) return;
+      // サイトの中から戻ってきた時は、入室演出を出さない
+      if (cameFromInside()) return;
 
-    overlay = document.createElement("div");
-    overlay.id = "entry-overlay";
-    overlay.setAttribute("aria-label", "短冊の部屋 入室画面");
+      overlay = document.createElement("div");
+      overlay.id = "entry-overlay";
+      overlay.setAttribute("aria-label", "短冊の部屋 入室画面");
 
-    intro = makeWindow({
-      title: "INFORMATION",
-      text: "こちら短冊の部屋です",
-      symbol: "i"
-    }, true);
+      intro = makeWindow({
+        title: "INFORMATION",
+        text: "こちら短冊の部屋です",
+        symbol: "i"
+      }, true);
 
-    overlay.append(intro);
-    document.body.append(overlay);
+      overlay.append(intro);
+      document.body.append(overlay);
 
-    const okButton = intro.querySelector(".entry-ok");
-    okButton.addEventListener("click", startChaos);
+      const okButton = intro.querySelector(".entry-ok");
+      okButton.addEventListener("click", startChaos);
 
-    document.addEventListener("keydown", onKey);
+      document.addEventListener("keydown", onKey);
 
-    overlay.addEventListener("pointerdown", event => {
-      if (!started && !event.target.closest(".entry-ok")) {
-        startChaos();
-      }
-    });
+      overlay.addEventListener("pointerdown", event => {
+        if (!started && !event.target.closest(".entry-ok")) {
+          startChaos();
+        }
+      });
+    } finally {
+      // 入室画面が出た（または、出さないと決まった）ので、ホームの中身を見せる。
+      // それまでは、style.css が、ホームの中身を隠している（入室画面が出る前に、一瞬ホームが見えるのを防ぐため）
+      document.documentElement.classList.add("entry-ready");
+    }
   }
 
   if (document.readyState === "loading") {

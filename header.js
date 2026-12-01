@@ -420,7 +420,7 @@ html.crt-on .crt-overlay { display: block; }
 /* =========================================
    効果音（全ページ共通）。このファイルだけで動く
    ・クリックすると何かが起こる所（リンク・ボタン・カード・窓の×・立ち絵など）を押すと、「PC-Mouse05-1」が鳴る
-   ・キャラクターの写真（ホームの探索者の写真、キャラクターページの下のカルーセルの写真）を押すと、「se_08_page_para」が鳴る
+   ・キャラクターの写真（ホームの探索者の写真、キャラクターページの下のカルーセルの写真、アバウトの顔の一覧）を押すと、「se_08_page_para」が鳴る
    ・キャラクターページに入った時（どこから来ても）、「Cyber13-1」が鳴る（char-transition.js が、window.__se.play("enter") で鳴らす）
    ・音のファイルは、サイトのいちばん上のフォルダの se フォルダに入れる（mp3・wav・ogg・m4a のどれでもよい）
    ・画面のいちばん上の右端にある操作部の、2行目（スピーカーのボタン「SE ON / OFF」と、音量のつまみ）で、オン・オフと音量を切り替える。はじめは、オン（音量は、次に開いた時も続く）
@@ -585,9 +585,9 @@ html.crt-on .crt-overlay { display: block; }
     if (target.closest(".bgm-volume")) return;        // 音量のつまみは、鳴らさない
 
     // キャラクターの写真（押せるものだけ。準備中・今のキャラクターは、押せないので鳴らさない）
-    const photo = target.closest(".investigator-card, .cc-item");
+    const photo = target.closest(".investigator-card, .cc-item, .face-link");
     if (photo) {
-      if (!photo.classList.contains("is-soon") && !photo.classList.contains("is-current")) play("photo");
+      if (!photo.classList.contains("is-soon") && !photo.classList.contains("is-current")) play("photo");      // 準備中・今のキャラクターは、押せないので鳴らさない
       return;
     }
 
