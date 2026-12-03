@@ -220,6 +220,8 @@ html.crt-on .crt-overlay { display: block; }
 ========================================= */
 (() => {
   "use strict";
+  if (window.__tanzakuBgmLoaded) return;                // 二重に読み込まれた時は、2回目は、何もしない（BGM が二重に鳴らないように）
+  window.__tanzakuBgmLoaded = true;
 
   const BGM_FILE = "bgm/Floating Above the City";   // 曲のファイル（サイトのいちばん上のフォルダからの場所。拡張子は付けない）
   const BGM_EXTENSIONS = ["mp3", "m4a", "ogg", "wav"];   // 見つかるまで、この順に探す
@@ -361,8 +363,12 @@ html.crt-on .crt-overlay { display: block; }
       }, 40);
     };
 
-    const start = () => audio.play().then(() => { fade(volume); return true; }).catch(() => false);
-    const stop = () => fade(0, () => audio.pause());
+    const start = () => audio.play().then(() => {
+      if (!on) { audio.pause(); return false; }          // 再生が始まる前に、オフにされていた時は、流さない
+      fade(volume);
+      return true;
+    }).catch(() => false);
+    const stop = () => fade(0, () => { if (!on) audio.pause(); });       // 小さくしている間に、またオンにされた時は、止めない
 
     function apply() {
       button.setAttribute("aria-pressed", String(on));
@@ -404,7 +410,7 @@ html.crt-on .crt-overlay { display: block; }
       start().then((ok) => {
         if (ok) return;
         const onGesture = (event) => {
-          if (event.target.closest && event.target.closest(".header-bgm")) return;       // ボタン自身の操作では、流さない
+          if (event.target.closest && event.target.closest("#audio-panel")) return;       // 音の操作部（ボタン・つまみ）の操作では、流さない
           ["pointerdown", "keydown"].forEach((type) => document.removeEventListener(type, onGesture));
           if (on) start();
         };
@@ -428,6 +434,8 @@ html.crt-on .crt-overlay { display: block; }
 ========================================= */
 (() => {
   "use strict";
+  if (window.__tanzakuSeLoaded) return;                 // 二重に読み込まれた時は、2回目は、何もしない（効果音が二重に鳴らないように）
+  window.__tanzakuSeLoaded = true;
 
   const SE_FOLDER = "se";                              // 効果音のフォルダ（サイトのいちばん上のフォルダからの場所）
   const EXTENSIONS = ["mp3", "wav", "ogg", "m4a"];     // 見つかるまで、この順に探す
@@ -466,6 +474,9 @@ html.crt-on .crt-overlay { display: block; }
     return entry;
   }
 
+  const active = new Set();                            // いま鳴っている効果音（オフにした時に、止めるため）
+  const stopAll = () => { active.forEach((node) => { try { node.pause(); } catch (e) { /* 何もしない */ } }); active.clear(); };
+
   function play(key) {
     if (!enabled || level <= 0) return;                // オフの時・音量が 0 の時は、鳴らさない
     const entry = bank[key] || open(key);
@@ -473,6 +484,9 @@ html.crt-on .crt-overlay { display: block; }
     try {
       const node = entry.audio.cloneNode(true);       // 続けて鳴らしても、前の音を止めないように、複製して鳴らす
       node.volume = Math.min(1, (level / 100) * SOUNDS[key].weight);
+      active.add(node);
+      node.addEventListener("ended", () => active.delete(node));
+      node.addEventListener("error", () => active.delete(node));
       const result = node.play();
       if (result && result.catch) result.catch(() => { /* ブラウザに止められた時は、鳴らさない */ });
     } catch (e) { /* 何もしない */ }
@@ -532,6 +546,7 @@ html.crt-on .crt-overlay { display: block; }
       enabled = value;
       try { localStorage.setItem(ENABLED_KEY, enabled ? "on" : "off"); } catch (e) { /* 何もしない */ }
       apply();
+      if (!enabled) stopAll();                                              // オフにした時は、いま鳴っている効果音も、止める
       if (enabled && preview) play("click");                                // オンにした時は、鳴らして、音量を確かめられるように
     };
     button.addEventListener("click", () => setEnabled(!enabled, true));
@@ -540,6 +555,7 @@ html.crt-on .crt-overlay { display: block; }
     slider.addEventListener("input", () => {
       level = Number(slider.value);
       try { localStorage.setItem(LEVEL_KEY, String(level)); } catch (e) { /* 何もしない */ }
+      if (level <= 0) stopAll();                                            // 音量を 0 にした時も、いま鳴っている効果音を止める
     });
     slider.addEventListener("change", () => play("click"));                 // つまみを離した時に、鳴らして、音量を確かめられるように
 
