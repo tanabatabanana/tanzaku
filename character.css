@@ -531,3 +531,36 @@ html.char-in .char-win { opacity: 0; }
     .r-gender b { gap: 2px; font-size: 12px; }
     .r-gender .gm, .gm { padding: 0 2px; border-width: 1.5px; }
 }
+
+/* 立ち絵が登録されていない時：キャラクターの写真を、ホームの一覧のような写真の形で、ふわふわ浮かせる（character.js） */
+.stage-tachie.is-photo { display: flex; align-items: flex-end; justify-content: center; }
+.stage-tachie.is-photo #tachie-img { display: none; }
+.tachie-photo {
+    position: relative;
+    height: 88%;
+    aspect-ratio: 0.78;
+    margin-bottom: 9%;                                   /* 床から、少し浮かせる */
+    padding: 8px;
+    box-sizing: border-box;
+    background: #fff;
+    box-shadow: 4px 6px 4px rgba(0, 0, 0, 0.28);
+    animation: tachie-float 5.6s ease-in-out infinite;
+}
+.tachie-photo::before {                                  /* 上の、黄色いテープ（履歴書の写真と同じ） */
+    content: "";
+    position: absolute;
+    top: -11px;
+    left: 50%;
+    width: 44%;
+    height: 22px;
+    background: rgba(255, 230, 0, 0.88);
+    translate: -50% 0;
+    rotate: -3deg;
+}
+.tp-inner { position: relative; width: 100%; height: 100%; background: #61b3ff; }
+.tp-inner img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+@keyframes tachie-float {
+    0%, 100% { transform: translateY(0) rotate(-1.6deg); }
+    50%      { transform: translateY(-18px) rotate(1.6deg); }
+}
+@media (prefers-reduced-motion: reduce) { .tachie-photo { animation: none; } }

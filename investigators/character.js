@@ -18,8 +18,8 @@
   const FACE_SEPS = ["", "_", "-"];
 
   // 画像を読み込む。見つからない時は、拡張子を変えて順に試す（.png / .PNG / .webp / .jpg …）
-  function loadImage(img, src, label) {
-    if (!src) return;
+  function loadImage(img, src, label, onFail) {
+    if (!src) { if (onFail) setTimeout(onFail, 0); return; }          // 指定が無い時も、あと始末をする（ほかの準備が終わってから）
     const exts = ["png", "PNG", "webp", "jpg", "jpeg", "gif"];
     const base = src.replace(/\.[A-Za-z0-9]+$/, "");
     const tries = [src].concat(exts.map((e) => base + "." + e)).filter((v, i, a) => a.indexOf(v) === i);
@@ -31,6 +31,7 @@
       } else {
         img.onerror = null;
         console.warn(label + " の画像が見つかりません: " + src);
+        if (onFail) onFail();
       }
     };
     img.src = tries[0];
@@ -44,8 +45,35 @@
   if (dispImg) dispImg.alt = NAME + "のディスプレイ";
 
   const tachieImg = $("tachie-img");
-  loadImage(tachieImg, body.dataset.tatie, "立ち絵");
+
+  // 立ち絵が登録されていない（見つからない）時：キャラクターの写真（顔の写真）を、ホームの一覧のような写真の形にして、立ち絵のところに、ふわふわ浮かせる
+  let tachieFallback = false;
+  function showPhotoInstead() {
+    if (tachieFallback) return;
+    tachieFallback = true;
+    const tachieButton = $("tachie");
+    tachieButton.classList.add("is-photo");                    // 立ち絵の画像は隠して、写真を出す（CSS）
+    const photo = document.createElement("div");
+    photo.className = "tachie-photo";
+    const inner = document.createElement("div");
+    inner.className = "tp-inner";
+    const img = document.createElement("img");
+    img.alt = NAME + "の写真";
+    loadImage(img, body.dataset.photo, "写真", () => { photo.style.display = "none"; });
+    inner.append(img);
+    photo.append(inner);
+    tachieButton.append(photo);
+    const sw = $("tachie-switch");                             // 差分は無いので、切り替えボタンは出さない
+    if (sw) sw.hidden = true;
+    lastW = 0;
+    layoutStage();
+  }
+  loadImage(tachieImg, body.dataset.tatie, "立ち絵", showPhotoInstead);
   loadImage($("resume-img"), body.dataset.photo, "履歴書の写真");
+  // ディスプレイの画像が読み込めた時だけ、ディスプレイの窓を出す（画像が無い・登録されていない時は、窓ごと出さない）
+  const displayWindow = document.querySelector(".win-display");
+  if (displayWindow) displayWindow.style.display = "none";
+  if (dispImg) dispImg.addEventListener("load", () => { if (displayWindow) displayWindow.style.display = ""; });
   loadImage($("display-img"), body.dataset.display, "ディスプレイ");
   // ホームから写真が飛んでくる場合は、着いてから貼る（char-transition.js）。そうでなければ、最初から貼ってある
   if (!window.__charFlying) $("resume-photo").classList.add("is-pasted");
@@ -276,6 +304,7 @@
   // 床：下の辺が広く、奥の辺が狭い台形。左辺の傾き(ALPHA)に、名前の下の辺も合わせる
   const FLOOR = { W: 640, H: 200, topY: 78, inset: 200 };
   const ALPHA = Math.atan2(FLOOR.H - FLOOR.topY, FLOOR.inset);
+  const TACHIE_MAX_ASPECT = 1.2;         // 立ち絵の横幅の上限：高さの上限（th）の何倍か。1 より大きい＝縦より広い。これより横長の立ち絵だけ、比率を保ったまま小さくする
   const TACHIE_LIMIT = 0.86;             // 立ち絵の高さの上限：画面に入る最大の高さに対する割合（小さくすると、立ち絵も小さくなる）
 
   function buildFloor() {
@@ -368,13 +397,17 @@
     const floorBottom = parseFloat(getComputedStyle(floor).bottom) || 0;
 
     // 立ち絵：足が床の中ほどに立つ。高さの上限（th）を決めて、どんな立ち絵も、縦横の比率を変えずに、その高さに合わせて表示する。
-    // 高さは、どの立ち絵も同じ（横幅が広くても、縮めない）。上限は、画面に入る最大の高さの 86%。
+    // 高さは、ふつうの立ち絵は、みな同じ（上限は、画面に入る最大の高さの 86%）。
+    // 横幅には、上限がある（高さの上限の TACHIE_MAX_ASPECT 倍。縦より広い）。それより横長の立ち絵だけ、縦横の比率を保ったまま小さくする。
     // 横が途切れないよう、立ち絵が欄に収まる所まで、左右にずらす。欄より広い立ち絵は、欄の真ん中に置いて、はみ出す分も、そのまま見せる
     const feet = floorBottom + floorH * 0.3;
     const th = Math.max(120, (sh - feet - 8) * TACHIE_LIMIT);
     const ratio = tachieImg.naturalWidth && tachieImg.naturalHeight ? tachieImg.naturalWidth / tachieImg.naturalHeight : 0.45;
-    const shownH = th;
-    const shownW = shownH * ratio;
+    // 立ち絵が無い時は、写真（白い枠つき。縦横比は 3:4 ほど）を、高さの上限の 56% の大きさで浮かせる
+    const baseH = tachieFallback ? Math.min(th * 0.56, 400) : th;
+    const photoRatio = 0.78;
+    const shownH = Math.min(baseH, (baseH * TACHIE_MAX_ASPECT) / (tachieFallback ? photoRatio : ratio));     // 横幅の上限を超える立ち絵だけ、高さが小さくなる
+    const shownW = shownH * (tachieFallback ? photoRatio : ratio);
     const mobile = window.matchMedia("(max-width: 900px)").matches;
     let tachieCx = mobile ? sw * 0.5 : cx;                      // スマホでは、立ち絵は画面の真ん中。床と名前の位置は、そのまま
     if (shownW + 8 <= sw) tachieCx = Math.max(shownW / 2 + 4, Math.min(tachieCx, sw - shownW / 2 - 4));    // 欄に収まるよう、左右にずらす
@@ -400,7 +433,7 @@
     // 右辺の下の端が画面の下から出る時は、その分だけ上げる
     const cornerX = floorCx - floorW / 2 + (FLOOR.W - FLOOR.inset) * k;
     const left = Math.max(6, Math.min(cornerX, sw - w - 6));
-    const nameTop = sh - feet - shownH / 2 - th / 2;             // 名前の高さの中心 = 立ち絵の高さの中心
+    const nameTop = sh - feet - (tachieFallback ? th : shownH) / 2 - th / 2;             // 名前の高さの中心 = 立ち絵の高さの中心（写真の時は、ふつうの立ち絵と同じ位置）
 
     nameEl.style.fontSize = fs + "px";
     nameEl.style.display = "flex";                              // 枠の中で、文字を真ん中に
@@ -453,7 +486,7 @@
 
   async function setupTachieVariants() {
     const m = /^(.*?)(\.[A-Za-z0-9]+)$/.exec(body.dataset.tatie || "");
-    if (!m) return;
+    if (!m || tachieFallback) return;
     let misses = 0;
     for (let n = 2; n <= 20; n++) {
       const url = m[1] + n + m[2];
@@ -464,7 +497,7 @@
         break;
       }
     }
-    if (tachieList.length < 2) return;                       // 差分が無い時は、ボタンを出さない
+    if (tachieList.length < 2 || tachieFallback) return;     // 差分が無い時は、ボタンを出さない
 
     const labels = (body.dataset.tatieLabels || "").split(",").map((s) => s.trim());
     tachieList.forEach((_, i) => {
@@ -784,7 +817,7 @@
     const tvResume = root.classList.contains("char-in") ? document.querySelector(".win-resume") : null;
     if (tvResume) setTimeout(() => tvResume.classList.add("is-in"), 4000);
     const first = wins
-      .filter((win) => win !== tvResume && win.getBoundingClientRect().top < window.innerHeight)
+      .filter((win) => win !== tvResume && win.getClientRects().length > 0 && win.getBoundingClientRect().top < window.innerHeight)
       .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
     root.classList.add("js-slide");
     first.forEach((win, i) => {
