@@ -345,12 +345,30 @@ html.crt-on .crt-overlay { display: block; }
       try { sessionStorage.setItem(POS, JSON.stringify({ track: trackId, t: audio.currentTime })); } catch (e) { /* 何もしない */ }
     };
     setInterval(() => { if (!audio.paused) savePosition(); }, 1000);
-    window.addEventListener("pagehide", savePosition);
+    window.addEventListener("pagehide", () => { savePosition(); audio.pause(); });       // ページを離れる時は、場所を覚えて、止める
+
+    // iPhone など：BGM の音量を、プログラムから変えられない（変えようとしても、効かない）。その時は、少しずつ変える処理は使わない。
+    // （以前は、小さくなるのを待ってから止めていたので、iPhone では、いつまでも小さくならず、止まらなかった）
+    const volumeAdjustable = (() => {
+      try {
+        const before = audio.volume;
+        audio.volume = 0.5;
+        const ok = Math.abs(audio.volume - 0.5) < 0.01;
+        audio.volume = before;
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    })();
 
     // 音量を、少しずつ変える（急に鳴ったり、止まったりしないように）
     let fadeTimer = null;
     const fade = (to, done) => {
       clearInterval(fadeTimer);
+      if (!volumeAdjustable) {                                           // 変えられない端末では、すぐに終える
+        if (done) done();
+        return;
+      }
       fadeTimer = setInterval(() => {
         const diff = to - audio.volume;
         if (Math.abs(diff) <= 0.04) {
@@ -363,12 +381,23 @@ html.crt-on .crt-overlay { display: block; }
       }, 40);
     };
 
-    const start = () => audio.play().then(() => {
-      if (!on) { audio.pause(); return false; }          // 再生が始まる前に、オフにされていた時は、流さない
-      fade(volume);
-      return true;
-    }).catch(() => false);
-    const stop = () => fade(0, () => { if (!on) audio.pause(); });       // 小さくしている間に、またオンにされた時は、止めない
+    const start = () => {
+      audio.muted = false;
+      return audio.play().then(() => {
+        if (!on) { audio.pause(); audio.muted = true; return false; }   // 再生が始まる前に、オフにされていた時は、流さない
+        fade(volume);
+        return true;
+      }).catch(() => false);
+    };
+
+    // 止める：小さくしてから止める。ただし、何があっても、0.7秒後には、必ず止める（消音にもする）
+    let stopTimer = null;
+    const hardStop = () => { if (!on) { audio.pause(); audio.muted = true; } };
+    const stop = () => {
+      fade(0, hardStop);                                                 // 小さくしている間に、またオンにされた時は、止めない
+      clearTimeout(stopTimer);
+      stopTimer = setTimeout(hardStop, 700);
+    };
 
     function apply() {
       button.setAttribute("aria-pressed", String(on));
@@ -398,7 +427,7 @@ html.crt-on .crt-overlay { display: block; }
 
     // 画面を見ていない間は、止める
     document.addEventListener("visibilitychange", () => {
-      if (!on) return;
+      if (!on) { if (!audio.paused) { audio.pause(); audio.muted = true; } return; }       // オフなのに流れていたら、止める（念のため）
       if (document.hidden) audio.pause();
       else start();
     });
@@ -576,8 +605,8 @@ html.crt-on .crt-overlay { display: block; }
     };
     all.addEventListener("click", () => {
       const next = !(bgmIsOn() && enabled);
-      if (window.__bgm && !window.__bgm.isMissing()) window.__bgm.set(next);
-      setEnabled(next, next);
+      if (window.__bgm && !window.__bgm.isMissing()) window.__bgm.set(next);       // BGM
+      setEnabled(next, next);                                                       // SE（オフにする時は、鳴っている効果音も止める）
       refreshAll();
     });
     panel.append(all);
